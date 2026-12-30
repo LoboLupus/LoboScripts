@@ -1,6 +1,15 @@
 -- Imported from Nexus: Fugas and TimeSpells Enemy
 corText = corText or '#FFFFFF'
 setDefaultTab("Utils")
+
+local sepUtils = UI.Separator()
+sepUtils:setHeight(1)
+sepUtils:setOpacity(0.05)
+
+local lblUtils = addLabel("UTILS", "UTILIDADES")
+lblUtils:setColor("#ffd700")
+lblUtils:setFont("verdana-11px-rounded")
+
 panel = panel or g_ui.getRootWidget()
 storage.scrollBars1 = storage.scrollBars1 or {macroDelay = 200}
 storage.scrollBars1.macroDelay = tonumber(storage.scrollBars1.macroDelay) or 200
@@ -558,7 +567,7 @@ Panel
     anchors.left: parent.left
     anchors.right: parent.right
     anchors.top: parent.top
-    text-align: center
+    text: center
     margin-top: 0
     width: 135
     text-align: center
@@ -1667,7 +1676,7 @@ function refreshKeyList(list, table)
                       removeTable(storageProfiles.keySpells, i)
                   end
               end
-              scriptFuncs.reindexTable(storageProfiles.keySpells);
+              scriptFuncs.reindexTable(table);
               label:destroy();
           end
           label.textToSet:setText(firstLetterUpper(entry.spellCast) .. ' | Key: ' .. entry.keyPress);
@@ -1817,22 +1826,23 @@ onPlayerPositionChange(function(newPos, oldPos)
     end
 end);
 
---timeSpell
+--timeSpell enemy (Switch verde/vermelho + Setup)
 local ENEMY_FILE = MAIN_DIRECTORY .. "enemySpells.json"
 
 storage.widgetPos = storage.widgetPos or {}
-storage.ES_Spells = {}
-storage.ES_Players = {}
+storage.ES_Spells = storage.ES_Spells or {}
+storage.ES_Players = storage.ES_Players or {}
 
 local function loadEnemyData()
   if g_resources.fileExists(ENEMY_FILE) then
-    local content = g_resources.readFileContents(ENEMY_FILE)
-    local decoded = json.decode(content)
-    if decoded and decoded.ES_Spells then
+    local ok, decoded = pcall(function()
+      return json.decode(g_resources.readFileContents(ENEMY_FILE))
+    end)
+    if ok and type(decoded) == "table" and type(decoded.ES_Spells) == "table" then
       storage.ES_Spells = decoded.ES_Spells
     end
   else
-    g_resources.writeFileContents(ENEMY_FILE, json.encode({ES_Spells = {}}))
+    g_resources.writeFileContents(ENEMY_FILE, json.encode({ES_Spells = {}}, 2))
   end
 end
 
@@ -1843,78 +1853,44 @@ local function saveEnemyData()
   g_resources.writeFileContents(ENEMY_FILE, json.encode(data, 2))
 end
 
+loadEnemyData()
+
 local panelES = setupUI([[
 Panel
-  height: 24
+  height: 17
   margin-top: 4
   margin-bottom: 2
   margin-right: 7
   margin-left: 7
+
   BotSwitch
     id: title
-    anchors.fill: parent
-    image-source: none
-    background-color: #2b1426
-    border-width: 1
-    border-color: #ff66cc
-    color: alpha
-    text-color: alpha
-    opacity: 1.0
-
-    $on:
-      background-color: #0a2633
-      border-color: #00e5ff
-
-    $!on:
-      background-color: #2b1426
-      border-color: #ff66cc
-
-  Label
-    id: btnLabel
-    anchors.fill: parent
+    anchors.top: parent.top
+    anchors.left: parent.left
     text-align: center
-    text-vertical-align: center
-    font: verdana-11px-rounded
-    color: #ff99dd
-    text-shadow: 1px 1px 1px #000000
-    phantom: true
-    text: TimeSpells enemy
-]])
+    width: 130
+    height: 17
+    !text: tr('TimeSpells enemy')
+
+  Button
+    id: setupBtn
+    anchors.top: prev.top
+    anchors.left: prev.right
+    anchors.right: parent.right
+    margin-left: 3
+    height: 17
+    text: Setup
+]], parent)
 
 if not storage.ES then storage.ES = false end
 
 local function styleEnemyButton(isActive)
   if not panelES or not panelES.title then return end
   pcall(function()
-    local btn = panelES.title
-    btn:setImageSource("")
-    if isActive then
-      btn:setBackgroundColor("#0a2633")
-      btn:setBorderWidth(1)
-      btn:setBorderColor("#00e5ff")
-      if panelES.btnLabel then
-        panelES.btnLabel:setColor("#80f2ff")
-      end
-    else
-      btn:setBackgroundColor("#2b1426")
-      btn:setBorderWidth(1)
-      btn:setBorderColor("#ff66cc")
-      if panelES.btnLabel then
-        panelES.btnLabel:setColor("#ff99dd")
-      end
-    end
+    panelES.title:setOn(isActive)
+    panelES.title:setColor(isActive and "#00ff88" or "#ff6666")
   end)
 end
-
-panelES.title.onClick = function(widget)
-    storage.ES = not storage.ES
-    widget:setOn(storage.ES)
-    styleEnemyButton(storage.ES)
-    refreshMainWidget()
-end
-
-panelES.title:setOn(storage.ES)
-styleEnemyButton(storage.ES)
 
 local enemyPUI = setupUI([[
 PanelEntry < UIWidget
@@ -2133,20 +2109,40 @@ Label
   margin-bottom: 5
   text-offset: 3 1
 ]]
-loadEnemyData()
 
-panelES.onMouseRelease = function (widget, mousePos, mouseButton)
-  if mouseButton == 2 then
-        enemyPUI:show();
-    end
+function refreshMainWidget()
+  if storage.ES then
+    timerWidget:show()
+  else
+    timerWidget:hide()
+  end
 end
 
-enemyPUI.addSpell.onClick = function()
-  local spell = enemyPUI.spellName:getText():lower()
-  local active = enemyPUI.active:getText()
-  local cooldown = enemyPUI.cooldown:getText()
+panelES.title.onClick = function(widget)
+  storage.ES = not storage.ES
+  styleEnemyButton(storage.ES)
+  refreshMainWidget()
+end
 
-  if spell == "" or active == "" or cooldown == "" then warn("Algo deu errado!") return end
+panelES.setupBtn.onClick = function()
+  if enemyPUI:isVisible() then
+    enemyPUI:hide()
+  else
+    enemyPUI:show()
+    enemyPUI:raise()
+    enemyPUI:focus()
+  end
+end
+
+styleEnemyButton(storage.ES)
+refreshMainWidget()
+
+enemyPUI.addSpell.onClick = function()
+  local spell = enemyPUI.spellName:getText():lower():trim()
+  local active = tonumber(enemyPUI.active:getText())
+  local cooldown = tonumber(enemyPUI.cooldown:getText())
+
+  if spell == "" or not active or not cooldown then warn("Algo deu errado!") return end
   table.insert(storage.ES_Spells, {spell = spell, active = active, cooldown = cooldown, enabled = true})
   saveEnemyData()
   refreshWidget()
@@ -2169,15 +2165,16 @@ onTalk(function(name, level, mode, text, channelId, pos)
   if not storage.ES then
     return
   end
+  if not g_game.isAttacking() then return end
   local target = g_game.getAttackingCreature();
-  if g_game.isAttacking() and name == target:getName() then
+  if target and name == target:getName() then
     for _, s in pairs(storage.ES_Spells) do
-      if text:lower() == s.spell then
+      if s.enabled and text:lower() == s.spell then
         table.insert(storage.ES_Players, {
           name = name,
           spell = text,
-          time = os.time() + s.cooldown,
-          active = os.time() + s.active
+          time = os.time() + (tonumber(s.cooldown) or 0),
+          active = os.time() + (tonumber(s.active) or 0)
         })
       end
     end
@@ -2190,9 +2187,9 @@ if fugaIcon then
 end
 
 function refreshWidget()
-  enemyPUI.spellName:setText()
-  enemyPUI.active:setText()
-  enemyPUI.cooldown:setText()
+  enemyPUI.spellName:setText("")
+  enemyPUI.active:setText("")
+  enemyPUI.cooldown:setText("")
 end
 
 function refreshSpellList()
@@ -2205,14 +2202,15 @@ function refreshSpellList()
       local spellTable = value;
       table.remove(storage.ES_Spells, index);
       enemyPUI.spellName:setText(spellTable.spell);
-      enemyPUI.active:setText(spellTable.active);
-      enemyPUI.cooldown:setText(spellTable.cooldown);
+      enemyPUI.active:setText(tostring(spellTable.active));
+      enemyPUI.cooldown:setText(tostring(spellTable.cooldown));
       label:destroy();
     end
     label.enabled:setChecked(value.enabled);
     label.enabled.onClick = function(widget)
       value.enabled = not value.enabled;
       label.enabled:setChecked(value.enabled);
+      saveEnemyData()
     end
     label.remove.onClick = function(widget)
       table.remove(storage.ES_Spells, index);
@@ -2220,12 +2218,13 @@ function refreshSpellList()
       label:destroy();
     end
     label:setText('['.. value.spell .. ']');
-    label:setTooltip("Cooldown: ".. value.cooldown.. " | ".. "Active: ".. value.active)
+    label:setTooltip("Cooldown: ".. tostring(value.cooldown).. " | ".. "Active: ".. tostring(value.active))
     label:setFont("verdana-11px-rounded")
   end
 end
 
 refreshSpellList()
+
 function refreshTimerWidget()
   if not storage.ES then return end
   if not timerWidget:isVisible() then return end
@@ -2239,36 +2238,26 @@ function refreshTimerWidget()
       value = nil
     end
     local label = value and setupUI(addTimer, timerWidget.timersList)
-    if not value then
-      -- entrada expirada removida
-    else
-    if value.active >= os.time() then
-      label:setColoredText({value.name, "white",
-      ":    ", "white",
-      value.spell, "orange",
-      "    [ AC: ", "teal",
-      value.active - os.time(), "teal",
-      " ]", "teal"})
-    else
-      label:setColoredText({value.name, "white",
-      ":    ", "white",
-      value.spell, "orange",
-      "    [ CD: ", "red",
-      value.time - os.time(), "red",
-      " ]", "red"})
-    end
+    if value then
+      if value.active >= os.time() then
+        label:setColoredText({value.name, "white",
+        ":    ", "white",
+        value.spell, "orange",
+        "    [ AC: ", "teal",
+        value.active - os.time(), "teal",
+        " ]", "teal"})
+      else
+        label:setColoredText({value.name, "white",
+        ":    ", "white",
+        value.spell, "orange",
+        "    [ CD: ", "red",
+        value.time - os.time(), "red",
+        " ]", "red"})
+      end
     end
   end
 end
 
-function refreshMainWidget()
-  if storage.ES then
-    timerWidget:show()
-  else
-    timerWidget:hide()
-  end
-end
-refreshMainWidget()
 -- main macro
 macro(storage.scrollBars1.macroDelay, refreshTimerWidget)
 
